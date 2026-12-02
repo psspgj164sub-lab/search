@@ -1,9 +1,9 @@
 /* 자료탐색 서비스 워커
- * - 앱 화면(HTML·CSS·JS·아이콘)은 캐시해 오프라인에서도 열리게 한다.
- * - 검색 API 응답은 항상 최신이어야 하므로 캐시하지 않는다.
- * 파일을 수정해 다시 배포할 때는 VERSION 값을 올려야 사용자 기기의 캐시가 갱신된다.
+ * - 앱 파일은 항상 네트워크에서 최신본을 먼저 받고, 인터넷이 끊겼을 때만 저장본을 쓴다.
+ *   (그래서 GitHub에 새 파일을 올리면 새로고침 한 번으로 바로 반영된다)
+ * - 검색 API 응답은 캐시하지 않는다.
  */
-const VERSION = 'v1.0.2';
+const VERSION = 'v1.0.4';
 const CACHE = `jaryo-shell-${VERSION}`;
 const SHELL = [
   './',
@@ -35,30 +35,17 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // 외부 API는 네트워크로 그대로
 
-  // 페이지 이동: 네트워크 우선, 실패하면 캐시된 앱 화면
-  if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('./index.html', copy));
-          return res;
-        })
-        .catch(() => caches.match('./index.html'))
-    );
-    return;
-  }
-
-  // 정적 파일: 캐시 우선, 뒤에서 최신본으로 갱신
+  // 네트워크 우선(브라우저 캐시도 건너뜀) → 실패하면 저장본
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req)
-        .then((res) => {
-          if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
+    fetch(req, { cache: 'no-cache' })
+      .then((res) => {
+        if (res.ok) {
+          const copy = res.clone();
+          const key = req.mode === 'navigate' ? './index.html' : req;
+          caches.open(CACHE).then((c) => c.put(key, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(req.mode === 'navigate' ? './index.html' : req).then((r) => r || caches.match(req, { ignoreSearch: true })))
   );
 });
