@@ -20,12 +20,18 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
   };
   let settings = Object.assign({ proxy: DEFAULT_PROXY, mail: '' }, store.get(LS.settings, {}));
-  const proxyBase = () => (settings.proxy || '').trim().replace(/\/+$/, '');
+  // 'xxx.workers.dev'처럼 https:// 없이 입력해도 동작하도록 보정
+  const normalizeProxy = (v) => {
+    v = String(v || '').trim().replace(/\/+$/, '');
+    if (v && !/^https?:\/\//i.test(v)) v = `https://${v}`;
+    return v;
+  };
+  const proxyBase = () => normalizeProxy(settings.proxy);
 
   // ---------------------------------------------------------------- sections
   const SECTIONS = [
     { id: 'papers', label: '논문', title: '논문', via: 'OpenAlex 학술 데이터베이스', needsProxy: false },
-    { id: 'news', label: '보도자료', title: '보도자료', via: 'Google 뉴스 (언론 보도 · 정부 보도자료)', needsProxy: true },
+    { id: 'news', label: '보도자료', title: '보도자료', via: '뉴스 검색 (언론 보도 · 정부 보도자료)', needsProxy: true },
     { id: 'stats', label: '국가데이터처', title: '국가데이터처 통계', via: 'KOSIS 국가통계포털', needsProxy: true },
     { id: 'public', label: '행정·공공기관', title: '행정·공공기관 자료', via: '공공데이터포털 (공공데이터 렌즈)', needsProxy: true },
   ];
@@ -78,7 +84,7 @@
     const t = setTimeout(() => ctl.abort(), timeout);
     try {
       const r = await fetch(url, { ...opts, signal: ctl.signal });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (!r.ok) throw new Error(await errorText(r));
       return await r.json();
     } finally { clearTimeout(t); }
   }
@@ -87,9 +93,14 @@
     const t = setTimeout(() => ctl.abort(), timeout);
     try {
       const r = await fetch(url, { signal: ctl.signal });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (!r.ok) throw new Error(await errorText(r));
       return await r.text();
     } finally { clearTimeout(t); }
+  }
+  // 중계 서버가 돌려준 오류 설명이 있으면 함께 보여 준다
+  async function errorText(r) {
+    try { const j = await r.json(); if (j && j.error) return `${j.error} (HTTP ${r.status})`; } catch { /* JSON 아님 */ }
+    return `HTTP ${r.status}`;
   }
 
   async function pool(items, n, fn) {
@@ -251,9 +262,25 @@
   }
   async function searchNews(q, scopeId) {
     const scope = NEWS_SCOPES.find((s) => s.id === scopeId) || NEWS_SCOPES[0];
-    const xml = await getText(`${proxyBase()}/news?q=${encodeURIComponent(scope.q(q))}`);
-    if (xml.trim().startsWith('{')) throw new Error(JSON.parse(xml).error || '뉴스 조회 실패');
-    return parseNewsRss(xml);
+    const body = await getText(`${proxyBase()}/news?q=${encodeURIComponent(scope.q(q))}`);
+    if (!body.trim().startsWith('{')) return parseNewsRss(body); // 이전 버전 중계 서버(XML 응답)
+    const j = JSON.parse(body);
+    if (j.error) throw new Error(j.error);
+    return (j.items || []).map((n) => {
+      const host = (n.host || '').replace(/^www\./, '');
+      return {
+        kind: 'news',
+        id: n.url,
+        title: stripTags(n.title),
+        snippet: n.snippet && n.snippet !== n.title ? stripTags(n.snippet) : '',
+        source: n.source || host,
+        host,
+        isGov: /korea\.kr$|\.go\.kr$/.test(host),
+        date: n.date,
+        url: safeUrl(n.url),
+        via: j.provider || '뉴스 검색',
+      };
+    });
   }
 
   // 3) 국가데이터처 — KOSIS 통계표 통합검색 (중계 서버 경유)
@@ -665,14 +692,15 @@
   $('#settingsBtn').addEventListener('click', openSettings);
   dlg.addEventListener('close', () => {
     if (dlg.returnValue !== 'save') return;
-    settings.proxy = $('#proxyInput').value.trim();
+    settings.proxy = normalizeProxy($('#proxyInput').value);
     settings.mail = $('#mailInput').value.trim();
     store.set(LS.settings, settings);
     toast('설정을 저장했어요');
     if (state.q) search(state.q);
   });
   $('#proxyTestBtn').addEventListener('click', async () => {
-    const base = $('#proxyInput').value.trim().replace(/\/+$/, '');
+    const base = normalizeProxy($('#proxyInput').value);
+    $('#proxyInput').value = base;
     const msg = $('#proxyTestMsg');
     if (!base) { msg.textContent = '주소를 입력해 주세요.'; return; }
     msg.innerHTML = '<span class="spin"></span>';

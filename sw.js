@@ -3,7 +3,7 @@
  * - 검색 API 응답은 항상 최신이어야 하므로 캐시하지 않는다.
  * 파일을 수정해 다시 배포할 때는 VERSION 값을 올려야 사용자 기기의 캐시가 갱신된다.
  */
-const VERSION = 'v1.0.0';
+const VERSION = 'v1.0.2';
 const CACHE = `jaryo-shell-${VERSION}`;
 const SHELL = [
   './',
