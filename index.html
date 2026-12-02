@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>자료탐색 · 주제별 자료 검색</title>
+  <meta name="description" content="주제를 검색하면 논문, 보도자료, 국가데이터처 통계, 행정·공공기관 자료를 한곳에서 나누어 보여줍니다.">
+  <meta name="theme-color" content="#0b3a8c">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="자료탐색">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="hero" id="hero">
+    <div class="hero-top">
+      <div class="brand">
+        <img src="icons/icon-192.png" alt="" width="32" height="32">
+        <span>자료탐색</span>
+      </div>
+      <div class="hero-actions">
+        <button class="icon-btn" id="installBtn" hidden aria-label="앱 설치">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14"/></svg>
+          <span>설치</span>
+        </button>
+        <button class="icon-btn" id="settingsBtn" aria-label="설정">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="hero-copy" id="heroCopy">
+      <h1>주제 하나로<br>자료를 한 번에</h1>
+      <p>논문 · 보도자료 · 국가통계 · 공공데이터를 출처별로 나누어 보여드려요.</p>
+    </div>
+
+    <form class="search" id="searchForm" role="search" autocomplete="off">
+      <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" name="q" type="search" placeholder="예: 저출생, 미세먼지, 생성형 AI 교육" enterkeyhint="search" aria-label="검색어">
+      <button type="submit" id="searchBtn">검색</button>
+    </form>
+    <div class="recent" id="recent" aria-label="최근 검색어"></div>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist" hidden></nav>
+
+  <main id="main">
+    <section class="empty-home" id="home">
+      <div class="source-grid">
+        <div class="source-card"><span class="dot paper"></span><b>논문</b><small>국내·해외 학술논문<br>해외 논문은 번역 제목 병기</small></div>
+        <div class="source-card"><span class="dot news"></span><b>보도자료</b><small>언론 보도 · 정부 보도자료</small></div>
+        <div class="source-card"><span class="dot stats"></span><b>국가데이터처</b><small>KOSIS 국가통계</small></div>
+        <div class="source-card"><span class="dot public"></span><b>행정·공공기관</b><small>공공데이터포털 데이터셋</small></div>
+      </div>
+      <p class="home-note">모든 자료에 <b>출처</b>, <b>제작 시점</b>, <b>제작자</b>를 함께 표시해요.</p>
+    </section>
+    <div id="panels"></div>
+  </main>
+
+  <dialog id="settings">
+    <form method="dialog" class="sheet">
+      <div class="sheet-head">
+        <h2>설정</h2>
+        <button value="cancel" class="close" aria-label="닫기">✕</button>
+      </div>
+      <label class="field">
+        <span>중계 서버 주소 (Cloudflare Worker)</span>
+        <input id="proxyInput" type="url" placeholder="https://xxxx.workers.dev" inputmode="url">
+        <small>보도자료 · 국가데이터처 · 행정·공공기관 자료를 불러올 때 필요해요. 논문은 중계 서버 없이도 검색돼요. 설치 방법은 README.md를 참고하세요.</small>
+      </label>
+      <div class="proxy-test">
+        <button type="button" class="ghost" id="proxyTestBtn">연결 확인</button>
+        <span id="proxyTestMsg" role="status"></span>
+      </div>
+      <label class="field">
+        <span>OpenAlex 연락 이메일 (선택)</span>
+        <input id="mailInput" type="email" placeholder="you@example.com">
+        <small>논문 검색 API에 이메일을 함께 보내면 더 안정적으로 응답해요.</small>
+      </label>
+      <div class="ios-tip">
+        <b>홈 화면에 추가하기</b>
+        <p>Android(크롬): 상단의 <em>설치</em> 버튼 또는 메뉴 ⋮ → 홈 화면에 추가<br>
+        iPhone(사파리): 공유 버튼 → 홈 화면에 추가</p>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="ghost" id="clearRecentBtn">최근 검색어 지우기</button>
+        <button value="save" class="primary" id="saveSettingsBtn">저장</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
