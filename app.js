@@ -11,7 +11,7 @@
     recent: 'jt.recent.v1',
     tcache: 'jt.tcache.v1',
   };
-  const DEFAULT_PROXY = ''; // 배포 시 Worker 주소를 여기에 넣어 두면 사용자 설정 없이 동작한다.
+  const DEFAULT_PROXY = 'https://wispy-leaf-f9fa.l-miji-simuln.workers.dev'; // 기본 중계 서버. 설정에서 다른 주소를 넣으면 그 주소를 쓴다.
   const PDL_URL = 'https://service.datahub.kr/projects/public-data-lens/mcp';
   const PAGE = 15;
 
@@ -19,14 +19,14 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 불가 환경 */ } },
   };
-  let settings = Object.assign({ proxy: DEFAULT_PROXY, mail: '' }, store.get(LS.settings, {}));
+  let settings = Object.assign({ proxy: '', mail: '' }, store.get(LS.settings, {}));
   // 'xxx.workers.dev'처럼 https:// 없이 입력해도 동작하도록 보정
   const normalizeProxy = (v) => {
     v = String(v || '').trim().replace(/\/+$/, '');
     if (v && !/^https?:\/\//i.test(v)) v = `https://${v}`;
     return v;
   };
-  const proxyBase = () => normalizeProxy(settings.proxy);
+  const proxyBase = () => normalizeProxy(settings.proxy || DEFAULT_PROXY);
 
   // ---------------------------------------------------------------- sections
   const SECTIONS = [
@@ -699,8 +699,8 @@
     if (state.q) search(state.q);
   });
   $('#proxyTestBtn').addEventListener('click', async () => {
-    const base = normalizeProxy($('#proxyInput').value);
-    $('#proxyInput').value = base;
+    const base = normalizeProxy($('#proxyInput').value || DEFAULT_PROXY);
+    if ($('#proxyInput').value) $('#proxyInput').value = base;
     const msg = $('#proxyTestMsg');
     if (!base) { msg.textContent = '주소를 입력해 주세요.'; return; }
     msg.innerHTML = '<span class="spin"></span>';
