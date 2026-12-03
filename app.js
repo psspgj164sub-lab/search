@@ -284,11 +284,23 @@
   }
 
   // 3) 국가데이터처 — KOSIS 통계표 통합검색 (중계 서버 경유)
+  const KOSIS_TOPIC_HOME = 'https://kosis.kr/statisticsList/statisticsListIndex.do?vwcd=MT_ZTITLE&menuId=M_01_01';
+  const kosisAbs = (u) => {
+    u = String(u || '').trim();
+    if (!u) return '';
+    if (u.startsWith('//')) return `https:${u}`;
+    if (u.startsWith('/')) return `https://kosis.kr${u}`;
+    return safeUrl(u.replace(/^http:\/\//i, 'https://'));
+  };
   function normalizeKosis(r) {
     const orgId = r.ORG_ID || '';
     const tblId = r.TBL_ID || '';
-    const link = safeUrl(r.TBL_VIEW_URL) || safeUrl(r.LINK_URL) ||
+    // LINK_URL = 통계표로 이동, TBL_VIEW_URL = 목록(주제별 통계 위치)으로 이동
+    const tableUrl = kosisAbs(r.LINK_URL) ||
       (orgId && tblId ? `https://kosis.kr/statHtml/statHtml.do?orgId=${encodeURIComponent(orgId)}&tblId=${encodeURIComponent(tblId)}` : 'https://kosis.kr');
+    const listUrl = kosisAbs(r.TBL_VIEW_URL);
+    const path = stripTags(r.MT_ATITLE || '');
+    const pathParts = path.split(/\s*(?:>|›|＞|\/)\s*/).map((x) => x.trim()).filter(Boolean);
     const s = r.STRT_PRD_DE || '';
     const e = r.END_PRD_DE || '';
     return {
@@ -297,13 +309,37 @@
       title: stripTags(r.TBL_NM || r.STAT_NM || '(제목 없음)'),
       statName: stripTags(r.STAT_NM || ''),
       org: r.ORG_NM || '',
-      path: stripTags(r.MT_ATITLE || ''),
+      path: pathParts.join(' › '),
+      pathParts,
+      viewCode: r.VW_CD || '',
+      isTopic: !r.VW_CD || r.VW_CD === 'MT_ZTITLE',
+      listUrl,
+      recommended: r.REC_TBL_SE === 'Y',
       snippet: stripTags(r.CONTENTS || ''),
       period: s || e ? `${s}${e && e !== s ? ` ~ ${e}` : ''}` : '',
       date: e || s || '',
-      url: link,
+      url: tableUrl,
       via: 'KOSIS',
     };
+  }
+
+  // 결과들의 위치(주제 › 세부주제)를 묶어 '관련 주제별 통계' 목록을 만든다
+  function kosisTopicGroups(items) {
+    const groups = new Map();
+    for (const it of items) {
+      if (!it.pathParts.length) continue;
+      const parts = it.pathParts.slice(0, Math.min(2, it.pathParts.length));
+      const key = parts.join(' › ');
+      const g = groups.get(key) || { label: key, count: 0, url: '', topic: false };
+      g.count++;
+      if (!g.url && it.listUrl) g.url = it.listUrl;
+      if (it.isTopic) g.topic = true;
+      groups.set(key, g);
+    }
+    return [...groups.values()]
+      .filter((g) => g.url)
+      .sort((a, b) => (b.topic - a.topic) || (b.count - a.count))
+      .slice(0, 8);
   }
   async function searchStats(q) {
     const j = await getJSON(`${proxyBase()}/kosis?q=${encodeURIComponent(q)}`);
@@ -507,10 +543,24 @@
             <div class="sub">‘${esc(state.q)}’ · 데이터: ${esc(def.via)}</div>
           </div>
         </div>
+        ${def.id === 'stats' && sec.status === 'ok' ? kosisTopicsBox(sec.items) : ''}
         ${controls(def.id, sec)}
         ${body}
         ${notice(def.id)}
       </section>`;
+  }
+
+  function kosisTopicsBox(items) {
+    const groups = kosisTopicGroups(items);
+    const chips = groups.map((g) => `<a class="topic-chip" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">${esc(g.label)}<span class="n">${g.count}</span></a>`).join('');
+    return `<div class="topics-box">
+      <div class="topics-head"><b>관련 KOSIS 주제별 통계</b><span>누르면 KOSIS의 해당 분류 목록이 열려요</span></div>
+      ${chips ? `<div class="topic-chips">${chips}</div>` : '<p class="topics-empty">분류 위치 정보가 없는 결과예요.</p>'}
+      <div class="topics-links">
+        <a href="${KOSIS_TOPIC_HOME}" target="_blank" rel="noopener noreferrer">KOSIS 주제별 통계 전체 ›</a>
+        <a href="https://kosis.kr/search/search.do?query=${encodeURIComponent(state.q)}" target="_blank" rel="noopener noreferrer">KOSIS에서 ‘${esc(state.q)}’ 검색 ›</a>
+      </div>
+    </div>`;
   }
 
   function seg(id, key, opts, current) {
@@ -534,7 +584,7 @@
     const n = {
       papers: '해외 논문의 번역 제목은 기계 번역이에요. 정확한 내용은 원제와 원문을 확인하세요. 제작 시점은 논문 발행일입니다.',
       news: '제작자는 기사를 낸 언론사·기관이에요. ‘보도자료’는 검색어에 ‘보도자료’를, ‘정책브리핑’은 정부 정책브리핑(korea.kr)만 골라 찾아요.',
-      stats: '국가데이터처(옛 통계청)가 운영하는 KOSIS에는 다른 기관이 작성한 통계도 함께 있어요. 제작자는 통계 작성기관이고, 제작 시점은 수록기간입니다.',
+      stats: '국가데이터처(옛 통계청)가 운영하는 KOSIS에는 다른 기관이 작성한 통계도 함께 있어요. 제작자는 통계 작성기관이고, 제작 시점은 수록기간입니다. ‘주제별 목록’은 그 통계표가 들어 있는 KOSIS 분류 목록으로, ‘통계표 보기’는 통계표로 바로 이동해요.',
       public: '공공데이터포털 목록 정보 기준이에요. 실제 데이터의 내용·품질은 원문에서 확인하세요. 제작 시점은 포털 목록의 최종 수정일입니다.',
     }[id];
     return `<p class="notice">${esc(n)}</p>`;
@@ -597,16 +647,22 @@
     }
 
     if (it.kind === 'stats') {
+      const where = it.path
+        ? `<div class="topic-path"><span class="lbl">${it.isTopic ? '주제별 통계' : 'KOSIS 위치'}</span>${it.listUrl
+            ? `<a href="${esc(it.listUrl)}" target="_blank" rel="noopener noreferrer">${esc(it.path)}</a>`
+            : esc(it.path)}</div>`
+        : '';
+      const listBtn = it.listUrl ? `<a class="btn-sm" href="${esc(it.listUrl)}" target="_blank" rel="noopener noreferrer">주제별 목록</a>` : '';
       return `<article class="card stats">
-        <div class="badges"><span class="badge">국가통계</span>${it.statName && it.statName !== it.title ? `<span class="badge muted">${esc(it.statName)}</span>` : ''}</div>
+        <div class="badges"><span class="badge">국가통계</span>${it.recommended ? '<span class="badge">추천 통계표</span>' : ''}${it.statName && it.statName !== it.title ? `<span class="badge muted">${esc(it.statName)}</span>` : ''}</div>
         <h3>${titleLink(it.title)}</h3>
-        ${it.path ? `<p class="snippet">${esc(it.path)}</p>` : ''}
+        ${where}
         ${metaRows([
           ['제작자', it.org],
           ['출처', 'KOSIS 국가통계포털 (국가데이터처)'],
           ['제작 시점', it.period ? `수록기간 ${it.period}` : ''],
         ])}
-        <div class="card-foot"><span class="via">데이터: ${esc(it.via)}</span><span class="acts">${copy}${link}</span></div>
+        <div class="card-foot"><span class="via">데이터: ${esc(it.via)}</span><span class="acts">${copy}${listBtn}${link.replace('원문 보기', '통계표 보기')}</span></div>
       </article>`;
     }
 
@@ -632,7 +688,7 @@
       return `${authorsText(it.authors) || '저자 미상'} (${it.year || d}). ${t}. ${it.source || ''}. ${it.url}`;
     }
     if (it.kind === 'news') return `${it.source} (${d}). ${it.title}. ${it.url}`;
-    if (it.kind === 'stats') return `${it.org}, 「${it.title}」, 수록기간 ${it.period}, KOSIS 국가통계포털. ${it.url}`;
+    if (it.kind === 'stats') return `${it.org}, 「${it.title}」, 수록기간 ${it.period}, KOSIS 국가통계포털${it.path ? `(${it.path})` : ''}. ${it.url}`;
     return `${it.org}, 「${it.title}」, 공공데이터포털(${d} 수정). ${it.url}`;
   }
 
