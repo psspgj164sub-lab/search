@@ -3,7 +3,7 @@
  *   (그래서 GitHub에 새 파일을 올리면 새로고침 한 번으로 바로 반영된다)
  * - 검색 API 응답은 캐시하지 않는다.
  */
-const VERSION = 'v1.0.4';
+const VERSION = 'v1.0.5';
 const CACHE = `jaryo-shell-${VERSION}`;
 const SHELL = [
   './',
